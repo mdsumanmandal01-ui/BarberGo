@@ -218,3 +218,26 @@ data class ToggleAlertRequest(val enabled: Boolean)
 
 @Serializable
 data class SuccessResponse(val success: Boolean = true)
+
+@Serializable
+data class UpdateProfileRequest(val name: String)
+
+@Serializable
+data class UpdateProjectRequest(
+    val name: String? = null,
+    val environment: String? = null,
+    val retentionDays: Int? = null,
+)
+
+@Serializable
+data class PurgeSummaryDto(
+    val crashesDeleted: Int = 0,
+    val logsDeleted: Int = 0,
+    val loginEventsDeleted: Int = 0,
+)
+
+@Serializable
+data class PurgeResponse(
+    val purged: PurgeSummaryDto,
+    val olderThanDays: Int,
+)

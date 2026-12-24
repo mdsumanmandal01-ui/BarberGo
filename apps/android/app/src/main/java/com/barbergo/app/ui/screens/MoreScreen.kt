@@ -42,7 +42,10 @@ import com.barbergo.app.ui.theme.TextSecondary
 fun MoreScreen(
     user: User?,
     activeProject: Project?,
-    onOpenProjectSwitcher: () -> Unit,
+    onOpenProjectsKeys: () -> Unit,
+    onOpenUsers: () -> Unit,
+    onOpenAlerts: () -> Unit,
+    onOpenSettings: () -> Unit,
     onLogout: () -> Unit,
 ) {
     LazyColumn(
@@ -89,8 +92,8 @@ fun MoreScreen(
             HubNavigationCard(
                 icon = Icons.Outlined.Folder,
                 title = "Projects & API Keys",
-                subtitle = "Switch active project (key management in Stage 4)",
-                onClick = onOpenProjectSwitcher,
+                subtitle = "Create projects, generate, rotate & revoke ingestion keys",
+                onClick = onOpenProjectsKeys,
             )
         }
 
@@ -98,17 +101,17 @@ fun MoreScreen(
             HubNavigationCard(
                 icon = Icons.Outlined.Group,
                 title = "Users & Access",
-                subtitle = "Team members & project roles (Stage 4)",
-                onClick = null,
+                subtitle = "Invite team members and manage project roles",
+                onClick = onOpenUsers,
             )
         }
 
         item {
             HubNavigationCard(
                 icon = Icons.Outlined.NotificationsActive,
-                title = "Alerts & Background Polling",
-                subtitle = "Alert rules & periodic crash checks (Stage 4)",
-                onClick = null,
+                title = "Alerts",
+                subtitle = "Configure threshold rules for crashes and login spikes",
+                onClick = onOpenAlerts,
             )
         }
 
@@ -116,8 +119,8 @@ fun MoreScreen(
             HubNavigationCard(
                 icon = Icons.Outlined.Settings,
                 title = "Settings & Data Retention",
-                subtitle = "Retention policy, manual purge & preferences (Stage 4)",
-                onClick = null,
+                subtitle = "Profile, retention purge & periodic polling notifications",
+                onClick = onOpenSettings,
             )
         }
 

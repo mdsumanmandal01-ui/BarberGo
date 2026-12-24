@@ -5,21 +5,35 @@ import com.barbergo.app.data.local.BarberGoDatabase
 import com.barbergo.app.data.local.CrashReportEntity
 import com.barbergo.app.data.local.LoginEventEntity
 import com.barbergo.app.data.local.ProjectEntity
+import com.barbergo.app.data.remote.AddMemberRequest
+import com.barbergo.app.data.remote.AlertRuleDto
+import com.barbergo.app.data.remote.ApiKeyDto
 import com.barbergo.app.data.remote.ApplicationLogDto
 import com.barbergo.app.data.remote.BarberGoApiService
 import com.barbergo.app.data.remote.CrashReportDto
+import com.barbergo.app.data.remote.CreateAlertRuleRequest
+import com.barbergo.app.data.remote.CreateApiKeyRequest
+import com.barbergo.app.data.remote.CreateProjectRequest
 import com.barbergo.app.data.remote.LoginAuditEventDto
 import com.barbergo.app.data.remote.LoginRequest
 import com.barbergo.app.data.remote.ProjectDto
+import com.barbergo.app.data.remote.ProjectMemberDto
+import com.barbergo.app.data.remote.PurgeResponse
 import com.barbergo.app.data.remote.RegisterRequest
+import com.barbergo.app.data.remote.ToggleAlertRequest
 import com.barbergo.app.data.remote.UpdateCrashStatusRequest
+import com.barbergo.app.data.remote.UpdateProfileRequest
+import com.barbergo.app.data.remote.UpdateProjectRequest
 import com.barbergo.app.data.security.SecureSessionStore
+import com.barbergo.app.domain.model.AlertRule
+import com.barbergo.app.domain.model.ApiKeyInfo
 import com.barbergo.app.domain.model.ApplicationLog
 import com.barbergo.app.domain.model.AuthSession
 import com.barbergo.app.domain.model.CrashReport
 import com.barbergo.app.domain.model.LoginAuditEvent
 import com.barbergo.app.domain.model.OverviewSummary
 import com.barbergo.app.domain.model.Project
+import com.barbergo.app.domain.model.ProjectMember
 import com.barbergo.app.domain.model.User
 import kotlinx.coroutines.flow.firstOrNull
 import java.time.Instant
@@ -292,6 +306,96 @@ class BarberGoRepository(
         return runCatching { Instant.parse(iso).toEpochMilli() }
             .getOrElse { System.currentTimeMillis() + 24 * 3600 * 1000L }
     }
+
+    suspend fun createProject(name: String, environment: String, retentionDays: Int): Project {
+        val created = apiProvider().createProject(
+            CreateProjectRequest(name = name.trim(), environment = environment.trim(), retentionDays = retentionDays),
+        ).project
+        dao.upsertProjects(listOf(created.toEntity()))
+        return created.toDomain()
+    }
+
+    suspend fun updateProjectSettings(
+        projectId: String,
+        name: String,
+        environment: String,
+        retentionDays: Int,
+    ): Project {
+        val updated = apiProvider().updateProject(
+            projectId,
+            UpdateProjectRequest(name = name.trim(), environment = environment.trim(), retentionDays = retentionDays),
+        ).project
+        dao.upsertProjects(listOf(updated.toEntity()))
+        return updated.toDomain()
+    }
+
+    suspend fun purgeProjectData(projectId: String): PurgeResponse =
+        apiProvider().purgeProject(projectId)
+
+    suspend fun updateProfile(name: String): User =
+        apiProvider().updateProfile(UpdateProfileRequest(name.trim())).user.toDomain()
+
+    suspend fun loadApiKeys(projectId: String): List<ApiKeyInfo> =
+        apiProvider().getApiKeys(projectId).items.map { it.toDomain() }
+
+    suspend fun createApiKey(projectId: String, name: String): Pair<ApiKeyInfo, String> {
+        val res = apiProvider().createApiKey(projectId, CreateApiKeyRequest(name.trim()))
+        return res.apiKey.toDomain() to res.rawKey
+    }
+
+    suspend fun rotateApiKey(projectId: String, keyId: String): Pair<ApiKeyInfo, String> {
+        val res = apiProvider().rotateApiKey(projectId, keyId)
+        return res.apiKey.toDomain() to res.rawKey
+    }
+
+    suspend fun revokeApiKey(projectId: String, keyId: String) {
+        apiProvider().revokeApiKey(projectId, keyId)
+    }
+
+    suspend fun loadMembers(projectId: String): List<ProjectMember> =
+        apiProvider().getMembers(projectId).items.map { it.toDomain() }
+
+    suspend fun addMember(projectId: String, email: String, role: String) {
+        apiProvider().addMember(projectId, AddMemberRequest(email.trim(), role))
+    }
+
+    suspend fun removeMember(projectId: String, userId: String) {
+        apiProvider().removeMember(projectId, userId)
+    }
+
+    suspend fun loadAlerts(projectId: String): List<AlertRule> =
+        apiProvider().getAlerts(projectId).items.map { it.toDomain() }
+
+    suspend fun createAlert(
+        projectId: String,
+        name: String,
+        eventType: String,
+        thresholdCount: Int,
+        windowMinutes: Int,
+        channel: String,
+        target: String,
+    ) {
+        apiProvider().createAlert(
+            projectId,
+            CreateAlertRuleRequest(
+                name = name.trim(),
+                eventType = eventType,
+                thresholdCount = thresholdCount,
+                windowMinutes = windowMinutes,
+                channel = channel,
+                target = target.trim(),
+                enabled = true,
+            ),
+        )
+    }
+
+    suspend fun toggleAlert(projectId: String, alertId: String, enabled: Boolean) {
+        apiProvider().toggleAlert(projectId, alertId, ToggleAlertRequest(enabled))
+    }
+
+    suspend fun deleteAlert(projectId: String, alertId: String) {
+        apiProvider().deleteAlert(projectId, alertId)
+    }
 }
 
 private fun com.barbergo.app.data.remote.UserDto.toDomain() = User(
@@ -457,4 +561,36 @@ private fun LoginEventEntity.toDomain() = LoginAuditEvent(
     failureReason = failureReason,
     environment = environment,
     occurredAt = occurredAt,
+)
+
+private fun ApiKeyDto.toDomain() = ApiKeyInfo(
+    id = id,
+    name = name,
+    keyPrefix = keyPrefix,
+    lastUsedAt = lastUsedAt,
+    expiresAt = expiresAt,
+    revokedAt = revokedAt,
+    createdAt = createdAt,
+)
+
+private fun ProjectMemberDto.toDomain() = ProjectMember(
+    id = id,
+    userId = userId,
+    email = email,
+    name = name,
+    role = role,
+    createdAt = createdAt,
+)
+
+private fun AlertRuleDto.toDomain() = AlertRule(
+    id = id,
+    projectId = projectId,
+    name = name,
+    eventType = eventType,
+    thresholdCount = thresholdCount,
+    windowMinutes = windowMinutes,
+    channel = channel,
+    target = target,
+    enabled = enabled,
+    lastTriggeredAt = lastTriggeredAt,
 )

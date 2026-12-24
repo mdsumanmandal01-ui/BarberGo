@@ -45,14 +45,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.barbergo.app.ui.components.OfflineBanner
 import com.barbergo.app.ui.components.ProjectSwitcherSheet
+import com.barbergo.app.ui.screens.AlertsScreen
 import com.barbergo.app.ui.screens.AuthScreen
 import com.barbergo.app.ui.screens.CrashesScreen
 import com.barbergo.app.ui.screens.LoginActivityScreen
 import com.barbergo.app.ui.screens.LogsScreen
 import com.barbergo.app.ui.screens.MoreScreen
 import com.barbergo.app.ui.screens.OverviewScreen
+import com.barbergo.app.ui.screens.ProjectsKeysScreen
+import com.barbergo.app.ui.screens.SettingsScreen
+import com.barbergo.app.ui.screens.UsersScreen
 import com.barbergo.app.ui.state.MainTab
 import com.barbergo.app.ui.state.MainViewModel
+import com.barbergo.app.ui.state.MoreSection
 import com.barbergo.app.ui.theme.BgObsidian
 import com.barbergo.app.ui.theme.BorderSubtle
 import com.barbergo.app.ui.theme.PrimaryBlue
@@ -209,12 +214,72 @@ fun BarberGoRoot(viewModel: MainViewModel) {
                                 onRetry = { viewModel.refreshLoginEvents() },
                             )
 
-                            MainTab.MORE -> MoreScreen(
-                                user = state.user,
-                                activeProject = state.activeProject,
-                                onOpenProjectSwitcher = { showProjectSheet = true },
-                                onLogout = { viewModel.logout() },
-                            )
+                            MainTab.MORE -> when (state.moreSection) {
+                                MoreSection.HUB -> MoreScreen(
+                                    user = state.user,
+                                    activeProject = state.activeProject,
+                                    onOpenProjectsKeys = { viewModel.openMoreSection(MoreSection.PROJECTS_KEYS) },
+                                    onOpenUsers = { viewModel.openMoreSection(MoreSection.USERS) },
+                                    onOpenAlerts = { viewModel.openMoreSection(MoreSection.ALERTS) },
+                                    onOpenSettings = { viewModel.openMoreSection(MoreSection.SETTINGS) },
+                                    onLogout = { viewModel.logout() },
+                                )
+
+                                MoreSection.PROJECTS_KEYS -> ProjectsKeysScreen(
+                                    projects = state.projects,
+                                    activeProject = state.activeProject,
+                                    apiKeysState = state.apiKeysState,
+                                    revealedRawKey = state.revealedRawKey,
+                                    feedbackMessage = state.managementMessage,
+                                    errorMessage = state.managementError,
+                                    onBack = { viewModel.openMoreSection(MoreSection.HUB) },
+                                    onSelectProject = {
+                                        viewModel.selectProject(it)
+                                        viewModel.refreshApiKeys()
+                                    },
+                                    onCreateProject = viewModel::createProject,
+                                    onCreateApiKey = viewModel::createApiKey,
+                                    onRotateApiKey = viewModel::rotateApiKey,
+                                    onRevokeApiKey = viewModel::revokeApiKey,
+                                    onDismissRevealedKey = viewModel::dismissRevealedKey,
+                                    onRetryKeys = viewModel::refreshApiKeys,
+                                )
+
+                                MoreSection.USERS -> UsersScreen(
+                                    activeProject = state.activeProject,
+                                    membersState = state.membersState,
+                                    feedbackMessage = state.managementMessage,
+                                    errorMessage = state.managementError,
+                                    onBack = { viewModel.openMoreSection(MoreSection.HUB) },
+                                    onAddMember = viewModel::addMember,
+                                    onRemoveMember = viewModel::removeMember,
+                                    onRetry = viewModel::refreshMembers,
+                                )
+
+                                MoreSection.ALERTS -> AlertsScreen(
+                                    activeProject = state.activeProject,
+                                    alertsState = state.alertsState,
+                                    feedbackMessage = state.managementMessage,
+                                    errorMessage = state.managementError,
+                                    onBack = { viewModel.openMoreSection(MoreSection.HUB) },
+                                    onCreateAlert = viewModel::createAlert,
+                                    onToggleAlert = viewModel::toggleAlert,
+                                    onDeleteAlert = viewModel::deleteAlert,
+                                    onRetry = viewModel::refreshAlerts,
+                                )
+
+                                MoreSection.SETTINGS -> SettingsScreen(
+                                    user = state.user,
+                                    activeProject = state.activeProject,
+                                    feedbackMessage = state.managementMessage,
+                                    errorMessage = state.managementError,
+                                    onBack = { viewModel.openMoreSection(MoreSection.HUB) },
+                                    onSaveProfile = viewModel::updateProfile,
+                                    onSaveProjectSettings = viewModel::updateProjectSettings,
+                                    onPurgeData = viewModel::purgeProjectData,
+                                    onLogout = viewModel::logout,
+                                )
+                            }
                         }
                     }
                 }

@@ -7,10 +7,13 @@ import com.barbergo.app.data.network.NetworkMonitor
 import com.barbergo.app.data.repository.BarberGoRepository
 import com.barbergo.app.data.repository.OverviewData
 import com.barbergo.app.data.repository.PagedResult
+import com.barbergo.app.domain.model.AlertRule
+import com.barbergo.app.domain.model.ApiKeyInfo
 import com.barbergo.app.domain.model.ApplicationLog
 import com.barbergo.app.domain.model.CrashReport
 import com.barbergo.app.domain.model.LoginAuditEvent
 import com.barbergo.app.domain.model.Project
+import com.barbergo.app.domain.model.ProjectMember
 import com.barbergo.app.domain.model.User
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +27,14 @@ enum class MainTab(val label: String) {
     LOGS("Logs"),
     ACTIVITY("Activity"),
     MORE("More"),
+}
+
+enum class MoreSection {
+    HUB,
+    PROJECTS_KEYS,
+    USERS,
+    ALERTS,
+    SETTINGS,
 }
 
 sealed interface UiState<out T> {
@@ -54,6 +65,13 @@ data class AppUiState(
     val loginEventsState: UiState<PagedResult<LoginAuditEvent>> = UiState.Idle,
     val loginOutcomeFilter: String? = null,
     val loginSearchQuery: String = "",
+    val moreSection: MoreSection = MoreSection.HUB,
+    val apiKeysState: UiState<List<ApiKeyInfo>> = UiState.Idle,
+    val revealedRawKey: String? = null,
+    val membersState: UiState<List<ProjectMember>> = UiState.Idle,
+    val alertsState: UiState<List<AlertRule>> = UiState.Idle,
+    val managementMessage: String? = null,
+    val managementError: String? = null,
 )
 
 class MainViewModel(
@@ -180,6 +198,10 @@ class MainViewModel(
                 crashesState = UiState.Idle,
                 logsState = UiState.Idle,
                 loginEventsState = UiState.Idle,
+                apiKeysState = UiState.Idle,
+                membersState = UiState.Idle,
+                alertsState = UiState.Idle,
+                revealedRawKey = null,
             )
         }
         refreshActiveTab()
@@ -349,6 +371,241 @@ class MainViewModel(
             repository.saveApiBaseUrl(trimmed)
             _uiState.update { it.copy(serverUrl = trimmed) }
             onServerUrlUpdated()
+        }
+    }
+
+    fun openMoreSection(section: MoreSection) {
+        _uiState.update { it.copy(moreSection = section, managementMessage = null, managementError = null) }
+        when (section) {
+            MoreSection.HUB -> Unit
+            MoreSection.PROJECTS_KEYS -> refreshApiKeys()
+            MoreSection.USERS -> refreshMembers()
+            MoreSection.ALERTS -> refreshAlerts()
+            MoreSection.SETTINGS -> Unit
+        }
+    }
+
+    fun clearManagementFeedback() {
+        _uiState.update { it.copy(managementMessage = null, managementError = null) }
+    }
+
+    fun dismissRevealedKey() {
+        _uiState.update { it.copy(revealedRawKey = null) }
+    }
+
+    fun createProject(name: String, environment: String, retentionDays: Int) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.createProject(name, environment, retentionDays) }
+                .onSuccess { created ->
+                    refreshProjectsOnly()
+                    selectProject(created)
+                    _uiState.update { it.copy(managementMessage = "Created project ${created.name}") }
+                    refreshApiKeys()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to create project") }
+                }
+        }
+    }
+
+    fun refreshApiKeys() {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(apiKeysState = UiState.Loading) }
+            runCatching { repository.loadApiKeys(projectId) }
+                .onSuccess { items -> _uiState.update { it.copy(apiKeysState = UiState.Success(items)) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(apiKeysState = UiState.Error(err.message ?: "Failed to load API keys")) }
+                }
+        }
+    }
+
+    fun createApiKey(name: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null) }
+            runCatching { repository.createApiKey(projectId, name) }
+                .onSuccess { (_, rawKey) ->
+                    _uiState.update { it.copy(revealedRawKey = rawKey) }
+                    refreshApiKeys()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to create API key") }
+                }
+        }
+    }
+
+    fun rotateApiKey(keyId: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null) }
+            runCatching { repository.rotateApiKey(projectId, keyId) }
+                .onSuccess { (_, rawKey) ->
+                    _uiState.update { it.copy(revealedRawKey = rawKey) }
+                    refreshApiKeys()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to rotate API key") }
+                }
+        }
+    }
+
+    fun revokeApiKey(keyId: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null) }
+            runCatching { repository.revokeApiKey(projectId, keyId) }
+                .onSuccess { refreshApiKeys() }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to revoke API key") }
+                }
+        }
+    }
+
+    fun refreshMembers() {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(membersState = UiState.Loading) }
+            runCatching { repository.loadMembers(projectId) }
+                .onSuccess { items -> _uiState.update { it.copy(membersState = UiState.Success(items)) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(membersState = UiState.Error(err.message ?: "Failed to load members")) }
+                }
+        }
+    }
+
+    fun addMember(email: String, role: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.addMember(projectId, email, role) }
+                .onSuccess {
+                    _uiState.update { it.copy(managementMessage = "Member added") }
+                    refreshMembers()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to add member") }
+                }
+        }
+    }
+
+    fun removeMember(userId: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.removeMember(projectId, userId) }
+                .onSuccess {
+                    _uiState.update { it.copy(managementMessage = "Member removed") }
+                    refreshMembers()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to remove member") }
+                }
+        }
+    }
+
+    fun refreshAlerts() {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(alertsState = UiState.Loading) }
+            runCatching { repository.loadAlerts(projectId) }
+                .onSuccess { items -> _uiState.update { it.copy(alertsState = UiState.Success(items)) } }
+                .onFailure { err ->
+                    _uiState.update { it.copy(alertsState = UiState.Error(err.message ?: "Failed to load alerts")) }
+                }
+        }
+    }
+
+    fun createAlert(
+        name: String,
+        eventType: String,
+        thresholdCount: Int,
+        windowMinutes: Int,
+        channel: String,
+        target: String,
+    ) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching {
+                repository.createAlert(projectId, name, eventType, thresholdCount, windowMinutes, channel, target)
+            }.onSuccess {
+                _uiState.update { it.copy(managementMessage = "Alert rule created") }
+                refreshAlerts()
+            }.onFailure { err ->
+                _uiState.update { it.copy(managementError = err.message ?: "Failed to create alert rule") }
+            }
+        }
+    }
+
+    fun toggleAlert(alertId: String, enabled: Boolean) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null) }
+            runCatching { repository.toggleAlert(projectId, alertId, enabled) }
+                .onSuccess { refreshAlerts() }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to update alert") }
+                }
+        }
+    }
+
+    fun deleteAlert(alertId: String) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null) }
+            runCatching { repository.deleteAlert(projectId, alertId) }
+                .onSuccess { refreshAlerts() }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to delete alert") }
+                }
+        }
+    }
+
+    fun updateProfile(name: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.updateProfile(name) }
+                .onSuccess { updated ->
+                    _uiState.update { it.copy(user = updated, managementMessage = "Profile updated") }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to update profile") }
+                }
+        }
+    }
+
+    fun updateProjectSettings(name: String, environment: String, retentionDays: Int) {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.updateProjectSettings(projectId, name, environment, retentionDays) }
+                .onSuccess { updated ->
+                    _uiState.update { it.copy(activeProject = updated, managementMessage = "Project settings saved") }
+                    refreshProjectsOnly()
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to save project settings") }
+                }
+        }
+    }
+
+    fun purgeProjectData() {
+        val projectId = _uiState.value.activeProject?.id ?: return
+        viewModelScope.launch {
+            _uiState.update { it.copy(managementError = null, managementMessage = null) }
+            runCatching { repository.purgeProjectData(projectId) }
+                .onSuccess { res ->
+                    _uiState.update {
+                        it.copy(
+                            managementMessage = "Purged ${res.purged.crashesDeleted} crashes, ${res.purged.logsDeleted} logs, ${res.purged.loginEventsDeleted} login events",
+                        )
+                    }
+                }
+                .onFailure { err ->
+                    _uiState.update { it.copy(managementError = err.message ?: "Failed to run retention purge") }
+                }
         }
     }
 

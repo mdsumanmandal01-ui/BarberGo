@@ -21,11 +21,20 @@ interface BarberGoApiService {
     @GET("auth/me")
     suspend fun me(): AuthResponseDto
 
+    @PATCH("auth/profile")
+    suspend fun updateProfile(@Body body: UpdateProfileRequest): AuthResponseDto
+
     @GET("projects")
     suspend fun getProjects(): ProjectsListResponse
 
     @POST("projects")
     suspend fun createProject(@Body body: CreateProjectRequest): ProjectResponse
+
+    @PATCH("projects/{projectId}")
+    suspend fun updateProject(
+        @Path("projectId") projectId: String,
+        @Body body: UpdateProjectRequest,
+    ): ProjectResponse
 
     @GET("projects/{projectId}/overview")
     suspend fun getOverview(@Path("projectId") projectId: String): OverviewResponse
@@ -125,5 +134,5 @@ interface BarberGoApiService {
     ): SuccessResponse
 
     @POST("projects/{projectId}/purge")
-    suspend fun purgeProject(@Path("projectId") projectId: String): SuccessResponse
+    suspend fun purgeProject(@Path("projectId") projectId: String): PurgeResponse
 }

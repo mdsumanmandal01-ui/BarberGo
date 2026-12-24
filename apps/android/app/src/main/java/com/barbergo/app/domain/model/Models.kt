@@ -75,3 +75,35 @@ data class OverviewSummary(
     val loginSuccess24h: Int,
     val loginFailure24h: Int,
 )
+
+data class ApiKeyInfo(
+    val id: String,
+    val name: String,
+    val keyPrefix: String,
+    val lastUsedAt: String?,
+    val expiresAt: String?,
+    val revokedAt: String?,
+    val createdAt: String,
+)
+
+data class ProjectMember(
+    val id: String,
+    val userId: String,
+    val email: String,
+    val name: String,
+    val role: String,
+    val createdAt: String,
+)
+
+data class AlertRule(
+    val id: String,
+    val projectId: String,
+    val name: String,
+    val eventType: String,
+    val thresholdCount: Int,
+    val windowMinutes: Int,
+    val channel: String,
+    val target: String,
+    val enabled: Boolean,
+    val lastTriggeredAt: String?,
+)
