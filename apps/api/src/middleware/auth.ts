@@ -11,14 +11,34 @@ const ROLE_WEIGHT: Record<ProjectRole, number> = {
   owner: 4,
 };
 
+export function extractSessionToken(
+  request: FastifyRequest,
+  cookieName: string,
+): string | undefined {
+  const cookieToken = request.cookies[cookieName];
+  if (typeof cookieToken === 'string' && cookieToken.trim().length > 0) {
+    return cookieToken.trim();
+  }
+
+  const authHeader = request.headers.authorization;
+  if (typeof authHeader === 'string' && authHeader.startsWith('Bearer ')) {
+    const bearer = authHeader.slice('Bearer '.length).trim();
+    if (bearer.length > 0) {
+      return bearer;
+    }
+  }
+
+  return undefined;
+}
+
 export function createRequireSession(env: EnvConfig) {
   return async function requireSession(
     request: FastifyRequest,
     _reply: FastifyReply,
   ): Promise<void> {
-    const rawToken = request.cookies[env.SESSION_COOKIE_NAME];
+    const rawToken = extractSessionToken(request, env.SESSION_COOKIE_NAME);
     if (!rawToken) {
-      throw new UnauthorizedError('Session cookie is missing');
+      throw new UnauthorizedError('Authentication token is missing');
     }
 
     const tokenHash = hashToken(rawToken, env.SESSION_SECRET);

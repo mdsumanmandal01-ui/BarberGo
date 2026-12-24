@@ -6,7 +6,7 @@ import {
 } from '@barbergo/shared';
 import type { FastifyInstance } from 'fastify';
 import type { EnvConfig } from '../../config/env.js';
-import { createRequireSession } from '../../middleware/auth.js';
+import { createRequireSession, extractSessionToken } from '../../middleware/auth.js';
 import {
   generateSessionToken,
   hashPassword,
@@ -78,6 +78,8 @@ export function registerAuthRoutes(app: FastifyInstance, env: EnvConfig): void {
 
       reply.setCookie(env.SESSION_COOKIE_NAME, rawToken, cookieOptions);
 
+      const isMobileClient = request.headers['x-client-type'] === 'mobile';
+
       return reply.status(201).send({
         user: {
           id: user.id,
@@ -87,6 +89,12 @@ export function registerAuthRoutes(app: FastifyInstance, env: EnvConfig): void {
           accountName: account.name,
           createdAt: user.createdAt.toISOString(),
         },
+        ...(isMobileClient
+          ? {
+              sessionToken: rawToken,
+              expiresAt: expiresAt.toISOString(),
+            }
+          : {}),
       });
     },
   );
@@ -127,6 +135,8 @@ export function registerAuthRoutes(app: FastifyInstance, env: EnvConfig): void {
 
       reply.setCookie(env.SESSION_COOKIE_NAME, rawToken, cookieOptions);
 
+      const isMobileClient = request.headers['x-client-type'] === 'mobile';
+
       return reply.send({
         user: {
           id: user.id,
@@ -136,12 +146,18 @@ export function registerAuthRoutes(app: FastifyInstance, env: EnvConfig): void {
           accountName: user.account.name,
           createdAt: user.createdAt.toISOString(),
         },
+        ...(isMobileClient
+          ? {
+              sessionToken: rawToken,
+              expiresAt: expiresAt.toISOString(),
+            }
+          : {}),
       });
     },
   );
 
   app.post('/auth/logout', async (request, reply) => {
-    const rawToken = request.cookies[env.SESSION_COOKIE_NAME];
+    const rawToken = extractSessionToken(request, env.SESSION_COOKIE_NAME);
     if (rawToken) {
       const tokenHash = hashToken(rawToken, env.SESSION_SECRET);
       await app.prisma.session.deleteMany({ where: { tokenHash } });

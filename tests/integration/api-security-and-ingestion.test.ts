@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../../apps/api/src/app.js';
 import { loadEnv } from '../../apps/api/src/config/env.js';
+import { hashToken } from '../../apps/api/src/utils/crypto.js';
 import { createInMemoryPrisma } from '../fixtures/in-memory-prisma.js';
 
 function extractCookie(setCookieHeader: string | string[] | undefined): string {
@@ -11,12 +12,14 @@ function extractCookie(setCookieHeader: string | string[] | undefined): string {
 
 describe('BarberGo API Security, Isolation & Ingestion', () => {
   let app: Awaited<ReturnType<typeof buildApp>>;
+  let prisma: ReturnType<typeof createInMemoryPrisma>;
+  const sessionSecret = 'test-session-secret-at-least-32-chars-long';
 
   beforeEach(async () => {
-    const prisma = createInMemoryPrisma();
+    prisma = createInMemoryPrisma();
     const env = loadEnv({
       NODE_ENV: 'test',
-      SESSION_SECRET: 'test-session-secret-at-least-32-chars-long',
+      SESSION_SECRET: sessionSecret,
       RATE_LIMIT_AUTH_MAX: '5',
       RATE_LIMIT_INGEST_MAX: '50',
       RATE_LIMIT_API_MAX: '200',
@@ -264,5 +267,86 @@ describe('BarberGo API Security, Isolation & Ingestion', () => {
       payload: { email: 'nobody@barbergo.test', password: 'wrongpassword' },
     });
     expect(rateLimited.statusCode).toBe(429);
+  });
+
+  it('supports mobile bearer-token auth, rejects invalid/expired/revoked tokens, and keeps web JSON free of tokens', async () => {
+    // 1. Web registration does NOT include sessionToken in JSON
+    const webReg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      payload: {
+        email: 'web-user@barbergo.test',
+        password: 'StrongPassword!2026',
+        name: 'Web User',
+      },
+    });
+    expect(webReg.statusCode).toBe(201);
+    expect(webReg.json().sessionToken).toBeUndefined();
+
+    // 2. Mobile registration returns sessionToken + expiresAt
+    const mobileReg = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/register',
+      headers: { 'x-client-type': 'mobile' },
+      payload: {
+        email: 'mobile-user@barbergo.test',
+        password: 'StrongPassword!2026',
+        name: 'Mobile User',
+      },
+    });
+    expect(mobileReg.statusCode).toBe(201);
+    const { sessionToken, expiresAt, user } = mobileReg.json();
+    expect(typeof sessionToken).toBe('string');
+    expect(sessionToken.length).toBeGreaterThanOrEqual(32);
+    expect(new Date(expiresAt).getTime()).toBeGreaterThan(Date.now());
+
+    // 3. Valid Bearer token works for /auth/me and /projects
+    const meRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${sessionToken}` },
+    });
+    expect(meRes.statusCode).toBe(200);
+    expect(meRes.json().user.email).toBe('mobile-user@barbergo.test');
+
+    // 4. Invalid Bearer token is rejected
+    const invalidRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: 'Bearer invalid-token-value' },
+    });
+    expect(invalidRes.statusCode).toBe(401);
+
+    // 5. Logout with Bearer token revokes the session
+    const logoutRes = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/logout',
+      headers: { authorization: `Bearer ${sessionToken}` },
+    });
+    expect(logoutRes.statusCode).toBe(200);
+
+    const revokedRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${sessionToken}` },
+    });
+    expect(revokedRes.statusCode).toBe(401);
+
+    // 6. Expired Bearer token is rejected
+    const expiredRawToken = 'expired-mobile-session-token-123456';
+    await prisma.session.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(expiredRawToken, sessionSecret),
+        expiresAt: new Date(Date.now() - 60_000),
+      },
+    });
+
+    const expiredRes = await app.inject({
+      method: 'GET',
+      url: '/api/v1/auth/me',
+      headers: { authorization: `Bearer ${expiredRawToken}` },
+    });
+    expect(expiredRes.statusCode).toBe(401);
   });
 });

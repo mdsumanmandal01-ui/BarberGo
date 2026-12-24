@@ -32,3 +32,12 @@ database/prisma/generated/
 Thumbs.db
 .vscode/
 .idea/
+
+# Android
+apps/android/.gradle/
+apps/android/local.properties
+apps/android/**/build/
+*.apk
+*.aab
+*.jks
+*.keystore
