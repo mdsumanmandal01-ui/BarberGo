@@ -1,0 +1,20 @@
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+COPY package.json package-lock.json tsconfig.base.json ./
+COPY packages/shared/package.json packages/shared/
+COPY apps/dashboard/package.json apps/dashboard/
+
+RUN npm ci --workspace=@barbergo/shared --workspace=@barbergo/dashboard
+COPY packages/shared packages/shared
+COPY apps/dashboard apps/dashboard
+
+ARG VITE_API_BASE_URL=/api/v1
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
+RUN npm run build --workspace=@barbergo/shared && npm run build --workspace=@barbergo/dashboard
+
+FROM nginx:1.27-alpine AS runner
+COPY --from=builder /app/apps/dashboard/dist /usr/share/nginx/html
+EXPOSE 80
+CMD ["nginx", "-g", "daemon off;"]

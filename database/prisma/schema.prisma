@@ -1,0 +1,194 @@
+generator client {
+  provider   = "prisma-client-js"
+  engineType = "client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id        String    @id @default(cuid())
+  name      String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  users     User[]
+  projects  Project[]
+}
+
+model User {
+  id           String   @id @default(cuid())
+  accountId    String
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  account      Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  sessions     Session[]
+  memberships  ProjectMembership[]
+  createdKeys  ApiKey[]
+
+  @@index([accountId])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Project {
+  id            String   @id @default(cuid())
+  accountId     String
+  name          String
+  slug          String   @unique
+  environment   String   @default("production")
+  retentionDays Int      @default(90)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  account     Account             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  memberships ProjectMembership[]
+  apiKeys     ApiKey[]
+  crashes     CrashReport[]
+  logs        ApplicationLog[]
+  loginEvents LoginAuditEvent[]
+  alertRules  AlertRule[]
+
+  @@index([accountId])
+}
+
+model ProjectMembership {
+  id        String   @id @default(cuid())
+  projectId String
+  userId    String
+  role      String   @default("member")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, userId])
+  @@index([userId])
+}
+
+model ApiKey {
+  id              String    @id @default(cuid())
+  projectId       String
+  createdByUserId String?
+  name            String
+  keyPrefix       String
+  keyHash         String    @unique
+  lastUsedAt      DateTime?
+  expiresAt       DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  createdBy       User?     @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([projectId])
+  @@index([keyPrefix])
+}
+
+model CrashReport {
+  id              String   @id @default(cuid())
+  projectId       String
+  errorType       String
+  message         String
+  stackTrace      String?
+  severity        String   @default("error")
+  status          String   @default("open")
+  release         String?
+  environment     String   @default("production")
+  platform        String?
+  runtime         String?
+  fingerprint     String
+  occurrenceCount Int      @default(1)
+  context         Json     @default("{}")
+  occurredAt      DateTime @default(now())
+  lastSeenAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, occurredAt(sort: Desc)])
+  @@index([projectId, status, severity])
+  @@index([projectId, fingerprint])
+}
+
+model ApplicationLog {
+  id          String   @id @default(cuid())
+  projectId   String
+  level       String   @default("info")
+  message     String
+  service     String?
+  environment String   @default("production")
+  traceId     String?
+  requestId   String?
+  context     Json     @default("{}")
+  timestamp   DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  project     Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, timestamp(sort: Desc)])
+  @@index([projectId, level])
+  @@index([projectId, service])
+}
+
+model LoginAuditEvent {
+  id              String   @id @default(cuid())
+  projectId       String
+  outcome         String
+  actorIdentifier String
+  authMethod      String   @default("password")
+  ipAddress       String?
+  userAgent       String?
+  country         String?
+  failureReason   String?
+  environment     String   @default("production")
+  metadata        Json     @default("{}")
+  occurredAt      DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  project         Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, occurredAt(sort: Desc)])
+  @@index([projectId, outcome])
+  @@index([projectId, actorIdentifier])
+}
+
+model AlertRule {
+  id              String    @id @default(cuid())
+  projectId       String
+  name            String
+  eventType       String
+  thresholdCount  Int       @default(1)
+  windowMinutes   Int       @default(15)
+  channel         String
+  target          String
+  enabled         Boolean   @default(true)
+  lastTriggeredAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  project         Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([projectId, eventType, enabled])
+}

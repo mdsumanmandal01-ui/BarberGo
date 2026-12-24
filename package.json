@@ -1,0 +1,40 @@
+{
+  "name": "barbergo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BarberGo — Application diagnostics, crash reporting, log monitoring, and authentication audit platform",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@barbergo/api",
+    "dev:dashboard": "npm run dev --workspace=@barbergo/dashboard",
+    "build": "npm run build --workspace=@barbergo/shared && npm run build --workspace=@barbergo/sdk && npm run build --workspace=@barbergo/api && npm run build --workspace=@barbergo/dashboard",
+    "typecheck": "npm run build --workspace=@barbergo/shared && npm run typecheck --workspaces --if-present",
+    "lint": "npm run build --workspace=@barbergo/shared && npm run lint --workspaces --if-present",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:generate": "npx prisma generate --schema=database/prisma/schema.prisma",
+    "db:validate": "npx prisma validate --schema=database/prisma/schema.prisma",
+    "db:migrate": "npx prisma migrate dev --schema=database/prisma/schema.prisma",
+    "db:migrate:deploy": "npx prisma migrate deploy --schema=database/prisma/schema.prisma",
+    "db:migrate:pg": "node database/apply-migrations.mjs",
+    "db:seed": "npx tsx database/prisma/seed.ts"
+  },
+  "devDependencies": {
+    "@types/pg": "^8.23.1",
+    "prisma": "^6.5.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "engines": {
+    "node": ">=20.0.0",
+    "npm": ">=10.0.0"
+  },
+  "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "pg": "^8.23.1"
+  }
+}

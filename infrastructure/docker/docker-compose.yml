@@ -1,0 +1,36 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: barbergo
+      POSTGRES_PASSWORD: change_me_in_production
+      POSTGRES_DB: barbergo
+    ports:
+      - '5432:5432'
+    volumes:
+      - barbergo_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U barbergo']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile.api
+    environment:
+      NODE_ENV: production
+      API_PORT: 4000
+      DATABASE_URL: postgresql://barbergo:change_me_in_production@postgres:5432/barbergo?schema=public
+      SESSION_SECRET: replace-with-strong-32-byte-random-secret
+      CORS_ORIGIN: http://localhost:5173
+      COOKIE_SECURE: 'false'
+    ports:
+      - '4000:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  barbergo_pgdata:
