@@ -5,6 +5,7 @@ import com.barbergo.app.data.local.BarberGoDatabase
 import com.barbergo.app.data.network.ConnectivityObserver
 import com.barbergo.app.data.remote.BarberGoApiService
 import com.barbergo.app.data.remote.NetworkClientFactory
+import com.barbergo.app.data.repository.BarberGoRepository
 import com.barbergo.app.data.security.KeystoreCryptoManager
 import com.barbergo.app.data.security.SecureSessionStore
 import java.io.File
@@ -17,10 +18,39 @@ class AppContainer(application: Application) {
     val database = BarberGoDatabase.create(application)
     val connectivityObserver = ConnectivityObserver(application)
 
-    fun apiService(onUnauthorized: () -> Unit = {}): BarberGoApiService {
+    @Volatile
+    private var cachedBaseUrl: String? = null
+
+    @Volatile
+    private var cachedService: BarberGoApiService? = null
+
+    @Volatile
+    var onUnauthorizedHandler: () -> Unit = {}
+
+    fun apiService(): BarberGoApiService {
         val baseUrl = sessionStore.getApiBaseUrl() ?: BuildConfig.DEFAULT_API_BASE_URL
-        return NetworkClientFactory.create(baseUrl, sessionStore, onUnauthorized)
+        val existing = cachedService
+        if (existing != null && cachedBaseUrl == baseUrl) {
+            return existing
+        }
+        return NetworkClientFactory.create(baseUrl, sessionStore) {
+            onUnauthorizedHandler()
+        }.also {
+            cachedBaseUrl = baseUrl
+            cachedService = it
+        }
     }
+
+    fun invalidateApiService() {
+        cachedService = null
+        cachedBaseUrl = null
+    }
+
+    val repository = BarberGoRepository(
+        apiProvider = { apiService() },
+        sessionStore = sessionStore,
+        database = database,
+    )
 }
 
 class BarberGoApp : Application() {
