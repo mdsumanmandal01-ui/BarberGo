@@ -225,9 +225,27 @@ describe('BarberGo API Security, Isolation & Ingestion', () => {
       method: 'POST',
       url: '/api/v1/ingest/logs',
       headers: { 'x-barbergo-key': rotatedRawKey },
-      payload: { level: 'info', message: 'should succeed' },
+      payload: { level: 'info', message: 'should succeed', service: 'gateway', traceId: 'tr-1' },
     });
     expect(newKeyAttempt.statusCode).toBe(202);
+
+    // Query and delete log via logs routes module
+    const logsList = await app.inject({
+      method: 'GET',
+      url: `/api/v1/projects/${projectId}/logs?level=info&service=gateway&search=succeed`,
+      headers: { cookie },
+    });
+    expect(logsList.statusCode).toBe(200);
+    expect(logsList.json().items).toHaveLength(1);
+    expect(logsList.json().items[0].traceId).toBe('tr-1');
+
+    const logId = logsList.json().items[0].id;
+    const delLog = await app.inject({
+      method: 'DELETE',
+      url: `/api/v1/projects/${projectId}/logs/${logId}`,
+      headers: { cookie },
+    });
+    expect(delLog.statusCode).toBe(200);
   });
 
   it('enforces rate limiting on authentication endpoints', async () => {
