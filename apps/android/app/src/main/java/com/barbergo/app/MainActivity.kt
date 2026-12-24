@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
                 val vm: MainViewModel = viewModel(
                     factory = MainViewModel.Factory(
                         repository = container.repository,
-                        connectivityObserver = container.connectivityObserver,
+                        networkMonitor = container.connectivityObserver,
                         defaultApiUrl = BuildConfig.DEFAULT_API_BASE_URL,
                         onServerUrlUpdated = { container.invalidateApiService() },
                     ),
