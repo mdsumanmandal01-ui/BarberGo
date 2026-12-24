@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Dashboard
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.CircularProgressIndicator
@@ -141,7 +141,7 @@ fun BarberGoRoot(viewModel: MainViewModel) {
                             val icon = when (tab) {
                                 MainTab.OVERVIEW -> Icons.Outlined.Dashboard
                                 MainTab.CRASHES -> Icons.Outlined.BugReport
-                                MainTab.LOGS -> Icons.Outlined.ReceiptLong
+                                MainTab.LOGS -> Icons.AutoMirrored.Outlined.ReceiptLong
                                 MainTab.ACTIVITY -> Icons.Outlined.VerifiedUser
                                 MainTab.MORE -> Icons.Outlined.Menu
                             }

@@ -3,7 +3,7 @@ package com.barbergo.app.ui.state
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.barbergo.app.data.network.ConnectivityObserver
+import com.barbergo.app.data.network.NetworkMonitor
 import com.barbergo.app.data.repository.BarberGoRepository
 import com.barbergo.app.data.repository.OverviewData
 import com.barbergo.app.data.repository.PagedResult
@@ -58,12 +58,12 @@ data class AppUiState(
 
 class MainViewModel(
     private val repository: BarberGoRepository,
-    connectivityObserver: ConnectivityObserver,
+    networkMonitor: NetworkMonitor,
     defaultApiUrl: String,
     private val onServerUrlUpdated: () -> Unit = {},
 ) : ViewModel() {
 
-    val isOnline: StateFlow<Boolean> = connectivityObserver.isOnline
+    val isOnline: StateFlow<Boolean> = networkMonitor.isOnline
 
     private val _uiState = MutableStateFlow(
         AppUiState(serverUrl = repository.getApiBaseUrl(defaultApiUrl)),
@@ -354,13 +354,13 @@ class MainViewModel(
 
     class Factory(
         private val repository: BarberGoRepository,
-        private val connectivityObserver: ConnectivityObserver,
+        private val networkMonitor: NetworkMonitor,
         private val defaultApiUrl: String,
         private val onServerUrlUpdated: () -> Unit = {},
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return MainViewModel(repository, connectivityObserver, defaultApiUrl, onServerUrlUpdated) as T
+            return MainViewModel(repository, networkMonitor, defaultApiUrl, onServerUrlUpdated) as T
         }
     }
 }
