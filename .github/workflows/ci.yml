@@ -10,8 +10,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -20,6 +20,8 @@ jobs:
         run: npm ci
 
       - name: Generate & validate Prisma schema
+        env:
+          DATABASE_URL: postgresql://barbergo:ci@localhost:5432/barbergo?schema=public
         run: |
           npm run db:generate
           npm run db:validate

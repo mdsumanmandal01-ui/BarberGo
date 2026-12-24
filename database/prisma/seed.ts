@@ -1,14 +1,11 @@
 import crypto from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
-import { Pool } from 'pg';
 
-const pool = new Pool({
-  connectionString:
-    process.env.DATABASE_URL ??
-    'postgresql://barbergo@127.0.0.1:5432/barbergo?schema=public',
-});
-const prisma = new PrismaClient({ adapter: new PrismaPg(pool) });
+const connectionString =
+  process.env.DATABASE_URL ??
+  'postgresql://barbergo@127.0.0.1:5432/barbergo?schema=public';
+const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
 
 function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -239,5 +236,4 @@ main()
   })
   .finally(async () => {
     await prisma.$disconnect();
-    await pool.end();
   });

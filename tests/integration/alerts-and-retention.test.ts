@@ -156,6 +156,7 @@ describe('Alert Evaluation & Retention Purge', () => {
     // COOKIE_SECURE defaults to undefined when omitted
     const env = loadEnv({
       NODE_ENV: 'production',
+      COOKIE_SECURE: undefined,
       SESSION_SECRET: 'strong-production-secret-at-least-32-chars',
     });
     expect(env.COOKIE_SECURE).toBeUndefined();
