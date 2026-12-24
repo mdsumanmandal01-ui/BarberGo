@@ -21,6 +21,7 @@ import com.barbergo.app.domain.model.LoginAuditEvent
 import com.barbergo.app.domain.model.OverviewSummary
 import com.barbergo.app.domain.model.Project
 import com.barbergo.app.domain.model.User
+import kotlinx.coroutines.flow.firstOrNull
 import java.time.Instant
 
 data class OverviewData(
@@ -116,11 +117,7 @@ class BarberGoRepository(
             dao.upsertProjects(remote.map { it.toEntity() })
             return remote.map { it.toDomain() } to false
         }
-        val cached = dao.observeProjects().let { flow ->
-            var latest: List<ProjectEntity> = emptyList()
-            kotlinx.coroutines.flow.firstOrNull(flow)?.let { latest = it }
-            latest
-        }
+        val cached = dao.observeProjects().firstOrNull().orEmpty()
         return cached.map { it.toDomain() } to true
     }
 
@@ -169,7 +166,7 @@ class BarberGoRepository(
             )
         }
 
-        val cached = kotlinx.coroutines.flow.firstOrNull(dao.observeCrashes(projectId)).orEmpty()
+        val cached = dao.observeCrashes(projectId).firstOrNull().orEmpty()
             .filter { c ->
                 (severity == null || c.severity == severity) &&
                     (status == null || c.status == status) &&
@@ -229,7 +226,7 @@ class BarberGoRepository(
             )
         }
 
-        val cached = kotlinx.coroutines.flow.firstOrNull(dao.observeLogs(projectId)).orEmpty()
+        val cached = dao.observeLogs(projectId).firstOrNull().orEmpty()
             .filter { l ->
                 (level == null || l.level == level) &&
                     (service.isNullOrBlank() || l.service?.contains(service, ignoreCase = true) == true) &&
@@ -273,7 +270,7 @@ class BarberGoRepository(
             )
         }
 
-        val cached = kotlinx.coroutines.flow.firstOrNull(dao.observeLoginEvents(projectId)).orEmpty()
+        val cached = dao.observeLoginEvents(projectId).firstOrNull().orEmpty()
             .filter { e ->
                 (outcome == null || e.outcome == outcome) &&
                     (search.isNullOrBlank() ||
